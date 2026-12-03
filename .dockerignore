@@ -1,0 +1,9 @@
+target/
+.git/
+.idea/
+*.iml
+frontend/node_modules/
+docker-compose*.yml
+.env
+.env.*
+README.md

@@ -1,0 +1,12 @@
+# QueryForge English eval on the Sakila sample database (DVD rental, data from 2005-2006).
+# Ground truth for each question is in expected-sakila.json, computed directly with SQL against MySQL.
+How many films are in the catalog?
+Which film category has the most films?
+Which actor has appeared in the most films?
+Who are the top 3 customers by total payments?
+Which film was rented the most times?
+What is the average rental rate for each film rating?
+How many rentals were made each month?
+Which country has the most customers?
+Which film category generated the most rental revenue?
+How many rentals have not been returned yet?

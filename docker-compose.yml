@@ -1,0 +1,72 @@
+# One-command deployment: app + MySQL + Redis Stack.
+#   cp .env.example .env     # then fill in the secrets (this file never contains any)
+#   docker compose up -d --build
+# docker-compose.dev.yml starts only the middleware, for running the app from an IDE.
+services:
+  app:
+    build: .
+    image: queryforge:latest
+    container_name: queryforge-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      # Secrets are passed through from the host environment or .env, never written to a file
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY (a Google AI Studio API key)}
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash-lite}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      APP_DB_NAME: ${APP_DB_NAME:-queryforge}
+      APP_DB_USER: ${APP_DB_USER:-queryforge}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      BIZ_DB: ${BIZ_DB:-sakila}
+      BIZ_DB_USER: ${BIZ_DB_USER:-agent_ro}
+      BIZ_DB_PASSWORD: ${BIZ_DB_PASSWORD:?Set BIZ_DB_PASSWORD}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.0
+    container_name: queryforge-mysql
+    # Host port 3307 avoids clashing with another MySQL on 3306; containers talk over the internal network
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${APP_DB_NAME:-queryforge}
+      MYSQL_USER: ${APP_DB_USER:-queryforge}
+      MYSQL_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      # Read by docker/mysql/init/30-readonly-user.sh to create the agent's read-only account
+      BIZ_DB: ${BIZ_DB:-sakila}
+      BIZ_DB_USER: ${BIZ_DB_USER:-agent_ro}
+      BIZ_DB_PASSWORD: ${BIZ_DB_PASSWORD:?Set BIZ_DB_PASSWORD}
+      TZ: UTC
+    volumes:
+      - queryforge-mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\"" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis/redis-stack:latest
+    container_name: queryforge-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - queryforge-redis-data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  queryforge-mysql-data:
+  queryforge-redis-data:

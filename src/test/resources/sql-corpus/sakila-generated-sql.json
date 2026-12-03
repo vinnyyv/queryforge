@@ -1,0 +1,18 @@
+[
+ "SELECT COUNT(*) AS total_films FROM film",
+ "SELECT COUNT(*) FROM film",
+ "SELECT COUNT(*) FROM rental WHERE return_date IS NULL",
+ "SELECT DATE_FORMAT(rental_date, '%Y-%m') AS rental_month, COUNT(rental_id) AS rental_count FROM rental GROUP BY rental_month ORDER BY rental_month",
+ "SELECT a.actor_id, a.first_name, a.last_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id, a.first_name, a.last_name ORDER BY film_count DESC LIMIT 10",
+ "SELECT a.first_name, a.last_name, COUNT(fa.film_id) AS film_count FROM actor a JOIN film_actor fa ON a.actor_id = fa.actor_id GROUP BY a.actor_id ORDER BY film_count DESC LIMIT 1",
+ "SELECT c.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS customer_name, c.email, SUM(p.amount) AS total_payment FROM customer c JOIN payment p ON c.customer_id = p.customer_id GROUP BY c.customer_id, c.first_name, c.last_name, c.email ORDER BY total_payment DESC LIMIT 3",
+ "SELECT c.first_name, c.last_name, SUM(p.amount) AS total_payment FROM customer c JOIN payment p ON c.customer_id = p.customer_id GROUP BY c.customer_id ORDER BY total_payment DESC LIMIT 3",
+ "SELECT c.name AS category, COUNT(fc.film_id) AS film_count FROM category c JOIN film_category fc ON c.category_id = fc.category_id GROUP BY c.name ORDER BY film_count DESC",
+ "SELECT c.name AS category_name, COUNT(fc.film_id) AS film_count FROM category c JOIN film_category fc ON c.category_id = fc.category_id GROUP BY c.category_id, c.name ORDER BY film_count DESC",
+ "SELECT category, total_sales FROM sales_by_film_category ORDER BY total_sales DESC",
+ "SELECT country, COUNT(ID) AS customer_count FROM customer_list GROUP BY country ORDER BY customer_count DESC LIMIT 5",
+ "SELECT f.title, COUNT(r.rental_id) AS rental_count\nFROM film f\nJOIN inventory i ON f.film_id = i.film_id\nJOIN rental r ON i.inventory_id = r.inventory_id\nGROUP BY f.film_id\nORDER BY rental_count ASC\nLIMIT 10",
+ "SELECT f.title, COUNT(r.rental_id) AS rental_count\nFROM film f\nJOIN inventory i ON f.film_id = i.film_id\nJOIN rental r ON i.inventory_id = r.inventory_id\nGROUP BY f.film_id\nORDER BY rental_count DESC\nLIMIT 1",
+ "SELECT f.title, COUNT(r.rental_id) AS rental_count FROM film f JOIN inventory i ON f.film_id = i.film_id JOIN rental r ON i.inventory_id = r.inventory_id GROUP BY f.film_id ORDER BY rental_count DESC LIMIT 1",
+ "SELECT rating, AVG(rental_rate) AS average_rental_rate FROM film GROUP BY rating"
+]

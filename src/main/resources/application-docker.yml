@@ -1,0 +1,6 @@
+# Overrides used inside the compose network (docker-compose.yml activates SPRING_PROFILES_ACTIVE=docker):
+# Redis is reached by its service name and container port. Database host and port come from DB_HOST / DB_PORT.
+agent:
+  rag:
+    redis-host: redis
+    redis-port: 6379

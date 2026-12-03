@@ -1,0 +1,12 @@
+{
+  "How many films are in the catalog?": ["1000"],
+  "Which film category has the most films?": ["sports", "74"],
+  "Which actor has appeared in the most films?": ["gina", "degeneres", "42"],
+  "Who are the top 3 customers by total payments?": ["karl", "seal", "221.55"],
+  "Which film was rented the most times?": ["bucket brotherhood", "34"],
+  "What is the average rental rate for each film rating?": ["3.05", "2.89"],
+  "How many rentals were made each month?": ["6709", "1156"],
+  "Which country has the most customers?": ["india", "60"],
+  "Which film category generated the most rental revenue?": ["sports", "5314.21"],
+  "How many rentals have not been returned yet?": ["183"]
+}

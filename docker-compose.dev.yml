@@ -1,0 +1,44 @@
+# Development environment: middleware only (MySQL + Redis Stack); run the app from your IDE.
+# Host ports 3307 and 6380 avoid clashing with default local installs.
+#   cp .env.example .env     # fill in the secrets, then:  docker compose -f docker-compose.dev.yml up -d
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: queryforge-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${APP_DB_NAME:-queryforge}
+      MYSQL_USER: ${APP_DB_USER:-queryforge}
+      MYSQL_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      BIZ_DB: ${BIZ_DB:-sakila}
+      BIZ_DB_USER: ${BIZ_DB_USER:-agent_ro}
+      BIZ_DB_PASSWORD: ${BIZ_DB_PASSWORD:?Set BIZ_DB_PASSWORD}
+      TZ: UTC
+    volumes:
+      - queryforge-mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\"" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    # redis-stack includes the RediSearch module used for vector retrieval
+    image: redis/redis-stack:latest
+    container_name: queryforge-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - queryforge-redis-data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  queryforge-mysql-data:
+  queryforge-redis-data:
