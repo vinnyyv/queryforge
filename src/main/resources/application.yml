@@ -74,6 +74,20 @@ agent:
                               # search + SQL (maybe a retry) + chart + convergence, about 6 rounds
     complex-max-rounds: 10    # definition-sensitive questions: room for self-correction and review
 
+# Public demo mode (DemoProperties): quotas, concurrency cap and per-visitor history. Off unless DEMO_MODE=true.
+demo:
+  enabled: ${DEMO_MODE:false}
+  per-ip-per-hour: ${DEMO_PER_IP_PER_HOUR:8}
+  per-ip-per-day: ${DEMO_PER_IP_PER_DAY:20}
+  daily-limit: ${DEMO_DAILY_LIMIT:60}
+  max-concurrent: ${DEMO_MAX_CONCURRENT:3}
+  max-question-chars: ${DEMO_MAX_QUESTION_CHARS:500}
+
+server:
+  # Behind a reverse proxy (Caddy in the demo deployment) set FORWARD_HEADERS_STRATEGY=native, so the client IP used
+  # for rate limiting comes from X-Forwarded-For. Tomcat only trusts that header from private-network proxies.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
+
 logging:
   level:
     io.github.vinnyyv.queryforge: DEBUG

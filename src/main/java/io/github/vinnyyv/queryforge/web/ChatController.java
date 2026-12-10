@@ -7,12 +7,18 @@ import io.github.vinnyyv.queryforge.agent.AgentStep;
 import io.github.vinnyyv.queryforge.agent.LlmErrors;
 import io.github.vinnyyv.queryforge.memory.ConversationService;
 import io.github.vinnyyv.queryforge.trace.TraceService;
+import io.github.vinnyyv.queryforge.web.demo.DemoGuard;
+import io.github.vinnyyv.queryforge.web.demo.QuotaExceededException;
+import io.github.vinnyyv.queryforge.web.demo.Visitors;
 import jakarta.annotation.PreDestroy;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.content.Media;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MimeTypeUtils;
@@ -52,16 +58,19 @@ public class ChatController {
     private final AgentExecutor agentExecutor;
     private final ConversationService conversationService;
     private final TraceService traceService;
+    private final DemoGuard demoGuard;
 
     /** The ReAct loop blocks throughout (streamed model calls + JDBC), so one virtual thread per request fits well */
     private final ExecutorService sseExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     public ChatController(AgentExecutor agentExecutor,
                           ConversationService conversationService,
-                          TraceService traceService) {
+                          TraceService traceService,
+                          DemoGuard demoGuard) {
         this.agentExecutor = agentExecutor;
         this.conversationService = conversationService;
         this.traceService = traceService;
+        this.demoGuard = demoGuard;
     }
 
     /**
@@ -83,9 +92,16 @@ public class ChatController {
     }
 
     @PostMapping("/chat")
-    public ChatResponse chat(@RequestBody ChatRequest request) {
+    public ChatResponse chat(@RequestBody ChatRequest request, HttpServletRequest http) {
         String question = validateQuestion(request);
+        String visitorId = Visitors.current(http);
 
+        try (DemoGuard.Permit ignored = demoGuard.acquire(http.getRemoteAddr(), question)) {
+            return runSync(request, question, visitorId);
+        }
+    }
+
+    private ChatResponse runSync(ChatRequest request, String question, String visitorId) {
         String conversationId = conversationService.getOrCreate(request.conversationId(), question);
         List<Message> history = conversationService.loadHistory(conversationId);
         List<Media> media = buildMedia(request.image());
@@ -95,19 +111,23 @@ public class ChatController {
         long durationMs = System.currentTimeMillis() - start;
 
         conversationService.appendTurn(conversationId, question, result.answer());
-        Long traceId = traceService.save(conversationId, question, result, durationMs);
+        Long traceId = traceService.save(conversationId, visitorId, question, result, durationMs);
 
         return new ChatResponse(conversationId, traceId, result.success(),
                 result.answer(), result.sql(), result.queryResult(), result.chartOption(), result.steps());
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chatStream(@RequestBody ChatRequest request) {
+    public SseEmitter chatStream(@RequestBody ChatRequest request, HttpServletRequest http) {
         String question = validateQuestion(request);
+        String visitorId = Visitors.current(http);
+        // Admission happens before the stream opens, so a rejection is a plain HTTP 429 the UI can show.
+        // The permit lives until the agent thread finishes, not until this method returns.
+        DemoGuard.Permit permit = demoGuard.acquire(http.getRemoteAddr(), question);
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
 
         sseExecutor.execute(() -> {
-            try {
+            try (permit) {
                 String conversationId = conversationService.getOrCreate(request.conversationId(), question);
                 send(emitter, "meta", Map.of("conversationId", conversationId));
 
@@ -119,7 +139,7 @@ public class ChatController {
 
                 // Persist even if the client disconnected: memory and traces must not depend on delivery
                 conversationService.appendTurn(conversationId, question, result.answer());
-                Long traceId = traceService.save(conversationId, question, result, durationMs);
+                Long traceId = traceService.save(conversationId, visitorId, question, result, durationMs);
 
                 send(emitter, "done", new StreamDone(conversationId, traceId, result.success(),
                         result.answer(), result.sql(), result.queryResult(), result.chartOption()));
@@ -174,6 +194,15 @@ public class ChatController {
     public ResponseEntity<Map<String, Object>> onBadRequest(IllegalArgumentException e) {
         return ResponseEntity.badRequest()
                 .body(Map.of("code", "BAD_REQUEST", "message", String.valueOf(e.getMessage()), "retryable", false));
+    }
+
+    /** Demo quota used up → 429 with Retry-After, so clients know when to come back */
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<Map<String, Object>> onQuota(QuotaExceededException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
+                .body(Map.of("code", e.code(), "message", e.getMessage(), "retryable", !"DAILY_LIMIT".equals(e.code()),
+                        "retryAfterSeconds", e.retryAfterSeconds()));
     }
 
     /** Model/runtime errors from /api/chat → 503/504/502 by category instead of a generic 500 */

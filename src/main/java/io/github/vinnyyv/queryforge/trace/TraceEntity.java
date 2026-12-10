@@ -15,7 +15,9 @@ import java.time.LocalDateTime;
  * Steps are stored as TraceStepEntity rows linked by traceId (no JPA relationship mapping, so queries stay explicit).
  */
 @Entity
-@Table(name = "agent_trace", indexes = @Index(name = "idx_trace_conversation", columnList = "conversationId, id"))
+@Table(name = "agent_trace", indexes = {
+        @Index(name = "idx_trace_conversation", columnList = "conversationId, id"),
+        @Index(name = "idx_trace_visitor", columnList = "visitorId, id")})
 public class TraceEntity {
 
     @Id
@@ -24,6 +26,10 @@ public class TraceEntity {
 
     @Column(length = 36, nullable = false)
     private String conversationId;
+
+    /** Anonymous browser id in public demo mode (scopes Query History to its owner); null otherwise */
+    @Column(length = 36)
+    private String visitorId;
 
     /** Explicit TEXT: Hibernate would map a @Lob NOT NULL String to tinytext (255 bytes) */
     @Column(nullable = false, columnDefinition = "TEXT")
@@ -48,9 +54,10 @@ public class TraceEntity {
     protected TraceEntity() {
     }
 
-    public TraceEntity(String conversationId, String question, boolean success,
+    public TraceEntity(String conversationId, String visitorId, String question, boolean success,
                        String answer, String finalSql, long durationMs) {
         this.conversationId = conversationId;
+        this.visitorId = visitorId;
         this.question = question;
         this.success = success;
         this.answer = answer;
@@ -65,6 +72,10 @@ public class TraceEntity {
 
     public String getConversationId() {
         return conversationId;
+    }
+
+    public String getVisitorId() {
+        return visitorId;
     }
 
     public String getQuestion() {

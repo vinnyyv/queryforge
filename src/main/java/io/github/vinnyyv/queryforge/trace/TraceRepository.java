@@ -10,4 +10,7 @@ public interface TraceRepository extends JpaRepository<TraceEntity, Long> {
 
     /** Recent traces across conversations (used by Query History), newest first and paged */
     List<TraceEntity> findAllByOrderByIdDesc(org.springframework.data.domain.Pageable pageable);
+
+    /** Recent traces of one demo visitor, newest first and paged */
+    List<TraceEntity> findByVisitorIdOrderByIdDesc(String visitorId, org.springframework.data.domain.Pageable pageable);
 }

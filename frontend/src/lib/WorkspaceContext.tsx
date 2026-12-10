@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { getTrace, streamChat } from '../api/client';
+import { ApiError, getTrace, streamChat } from '../api/client';
 import type { StreamDone } from '../api/types';
 import { applyEvent, newRun, type Run } from './agentRun';
 
@@ -117,9 +117,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       const aborted = (e as Error).name === 'AbortError';
       update(run.id, (r) => applyEvent(r, 'error', {
-        code: aborted ? 'CANCELLED' : 'NETWORK_ERROR',
+        code: aborted ? 'CANCELLED' : ((e as ApiError).code ?? 'NETWORK_ERROR'),
         message: aborted ? 'Stopped. The server may still finish and save this query to history.' : (e as Error).message,
-        retryable: !aborted,
+        retryable: !aborted && (e as ApiError).code !== 'DAILY_LIMIT' && (e as ApiError).status !== 400,
       }));
     }
   };

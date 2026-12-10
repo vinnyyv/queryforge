@@ -22,11 +22,15 @@ public class TraceService {
         this.stepRepository = stepRepository;
     }
 
-    /** Saves a whole agent run after it finishes and returns the traceId */
+    /**
+     * Saves a whole agent run after it finishes and returns the traceId.
+     *
+     * @param visitorId demo visitor that asked (null outside demo mode)
+     */
     @Transactional
-    public Long save(String conversationId, String question, AgentResult result, long durationMs) {
+    public Long save(String conversationId, String visitorId, String question, AgentResult result, long durationMs) {
         TraceEntity trace = traceRepository.save(new TraceEntity(
-                conversationId, question, result.success(), result.answer(), result.sql(), durationMs));
+                conversationId, visitorId, question, result.success(), result.answer(), result.sql(), durationMs));
         List<AgentStep> steps = result.steps();
         List<TraceStepEntity> entities = new ArrayList<>(steps.size());
         for (int i = 0; i < steps.size(); i++) {
@@ -54,9 +58,10 @@ public class TraceService {
     }
 
     @Transactional(readOnly = true)
-    public TraceView getTrace(Long traceId) {
+    public TraceView getTrace(Long traceId, String visitorId) {
         TraceEntity trace = traceRepository.findById(traceId)
-                .orElseThrow(() -> new IllegalArgumentException("Trace not found: " + traceId));
+                .filter(t -> visitorId == null || visitorId.equals(t.getVisitorId()))
+                .orElseThrow(() -> new TraceNotFoundException(traceId));
         List<StepView> steps = stepRepository.findByTraceIdOrderByStepIndexAsc(traceId).stream()
                 .map(s -> new StepView(s.getStepIndex(), s.getRound(), s.getType(), s.getToolName(),
                         s.getInput(), s.getOutput(), s.isError()))
@@ -66,11 +71,18 @@ public class TraceService {
                 trace.getCreatedAt().toString(), steps);
     }
 
-    /** The most recent N traces across conversations; limit is clamped to 1-200 */
+    /**
+     * The most recent N traces; limit is clamped to 1-200.
+     *
+     * @param visitorId in demo mode only this visitor's traces; null lists all conversations
+     */
     @Transactional(readOnly = true)
-    public List<TraceSummary> listRecent(int limit) {
-        int n = Math.max(1, Math.min(limit, 200));
-        return traceRepository.findAllByOrderByIdDesc(org.springframework.data.domain.PageRequest.of(0, n)).stream()
+    public List<TraceSummary> listRecent(int limit, String visitorId) {
+        var page = org.springframework.data.domain.PageRequest.of(0, Math.max(1, Math.min(limit, 200)));
+        List<TraceEntity> traces = visitorId == null
+                ? traceRepository.findAllByOrderByIdDesc(page)
+                : traceRepository.findByVisitorIdOrderByIdDesc(visitorId, page);
+        return traces.stream()
                 .map(t -> new TraceSummary(t.getId(), t.getConversationId(), t.getQuestion(),
                         t.isSuccess(), t.getDurationMs(), t.getCreatedAt().toString(),
                         (int) stepRepository.countByTraceId(t.getId())))
@@ -78,8 +90,9 @@ public class TraceService {
     }
 
     @Transactional(readOnly = true)
-    public List<TraceSummary> listByConversation(String conversationId) {
+    public List<TraceSummary> listByConversation(String conversationId, String visitorId) {
         return traceRepository.findByConversationIdOrderByIdAsc(conversationId).stream()
+                .filter(t -> visitorId == null || visitorId.equals(t.getVisitorId()))
                 .map(t -> new TraceSummary(t.getId(), t.getConversationId(), t.getQuestion(),
                         t.isSuccess(), t.getDurationMs(), t.getCreatedAt().toString(),
                         (int) stepRepository.countByTraceId(t.getId())))

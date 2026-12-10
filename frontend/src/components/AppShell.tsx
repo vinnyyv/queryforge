@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { History, Sparkles, type LucideIcon } from 'lucide-react';
+import { getDemoStatus, type DemoStatus } from '../api/client';
 
 interface NavItem { to: string; label: string; icon: LucideIcon; }
 
@@ -35,6 +37,7 @@ export default function AppShell() {
             </NavLink>
           ))}
         </header>
+        <DemoBanner />
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />
         </main>
@@ -71,6 +74,19 @@ export function PageHeader({ title, description, actions }: { title: string; des
         {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       </div>
       {actions}
+    </div>
+  );
+}
+
+/** Shown only on the public demo deployment (DEMO_MODE=true): sets expectations about limits before anyone hits one */
+function DemoBanner() {
+  const [status, setStatus] = useState<DemoStatus | null>(null);
+  useEffect(() => { getDemoStatus().then(setStatus).catch(() => {}); }, []);
+  if (!status?.enabled) return null;
+  return (
+    <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">
+      Public demo on the read-only Sakila DVD-rental database · {status.perIpPerHour} questions per hour per visitor
+      · {status.remainingToday} left today for everyone
     </div>
   );
 }

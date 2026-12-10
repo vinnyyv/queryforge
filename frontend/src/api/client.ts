@@ -26,7 +26,10 @@ export async function streamChat(body: ChatRequest, handlers: StreamHandlers, si
     signal,
   });
   if (!resp.ok || !resp.body) {
-    throw new ApiError(`Request failed (HTTP ${resp.status})`, resp.status);
+    // Rejections before the stream opens (400 bad question, 429 demo quota) carry a JSON body with a readable message
+    let err: { code?: string; message?: string } = {};
+    try { err = await resp.json(); } catch { /* non-JSON response */ }
+    throw new ApiError(err.message || `Request failed (HTTP ${resp.status})`, resp.status, err.code);
   }
   const parser = createSseParser(({ event, data }) => {
     const handler = handlers[event as keyof StreamHandlers] as ((d: unknown) => void) | undefined;
@@ -51,3 +54,6 @@ export const getTrace = (id: number) => getJson<TraceView>(`/api/traces/${id}`);
 export const listTraces = (conversationId: string) =>
   getJson<TraceSummary[]>(`/api/traces?conversationId=${encodeURIComponent(conversationId)}`);
 export const listRecentTraces = (limit = 50) => getJson<TraceSummary[]>(`/api/traces/recent?limit=${limit}`);
+
+export interface DemoStatus { enabled: boolean; remainingToday: number; perIpPerHour: number; }
+export const getDemoStatus = () => getJson<DemoStatus>('/api/demo');
