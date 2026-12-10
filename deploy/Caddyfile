@@ -1,0 +1,23 @@
+# Reverse proxy for the public demo. Caddy gets and renews the Let's Encrypt certificate for DEMO_DOMAIN itself.
+{$DEMO_DOMAIN} {
+	encode zstd gzip
+
+	# Image uploads arrive as base64 JSON; anything larger than this is not a legitimate question
+	request_body {
+		max_size 4MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	redir / /app/ 302
+
+	reverse_proxy app:8080 {
+		# Stream SSE events (agent steps, text deltas) to the browser as they happen
+		flush_interval -1
+	}
+}

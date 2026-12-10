@@ -1,0 +1,47 @@
+# Public demo deployment: docker-compose.yml plus Caddy (HTTPS) in front, demo mode on, no database ports exposed.
+#   scripts/deploy-demo.sh            # one-shot setup on a fresh Ubuntu VM (creates .env, then runs the line below)
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+# Only Caddy listens on the host (80/443). MySQL, Redis and the app are reachable inside the compose network only.
+services:
+  app:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      DEMO_MODE: "true"
+      DEMO_PER_IP_PER_HOUR: ${DEMO_PER_IP_PER_HOUR:-8}
+      DEMO_PER_IP_PER_DAY: ${DEMO_PER_IP_PER_DAY:-20}
+      # About 3-8 model calls per question: 60 questions stays inside the Gemini free tier's daily request quota
+      DEMO_DAILY_LIMIT: ${DEMO_DAILY_LIMIT:-60}
+      # The free tier also allows only ~15 requests per minute, so keep simultaneous runs low
+      DEMO_MAX_CONCURRENT: ${DEMO_MAX_CONCURRENT:-2}
+      # Client IP for rate limiting comes from Caddy's X-Forwarded-For (trusted only from the private network)
+      FORWARD_HEADERS_STRATEGY: native
+
+  mysql:
+    ports: !reset []
+    restart: unless-stopped
+
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    container_name: queryforge-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DEMO_DOMAIN: ${DEMO_DOMAIN:?Set DEMO_DOMAIN, e.g. queryforge.duckdns.org or <ip-with-dashes>.sslip.io}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy-data:
+  caddy-config:

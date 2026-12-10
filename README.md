@@ -103,6 +103,7 @@ Agent limits live in `application.yml`: 7 or 10 rounds for simple or complex que
 | GET | `/api/traces?conversationId=…` | Traces of one conversation |
 | GET | `/api/traces/recent?limit=50` | Recent traces across conversations (Query History) |
 | GET | `/api/traces/{id}` | Full step-by-step replay of one trace |
+| GET | `/api/demo` | Demo-mode status: `enabled`, questions left today, per-visitor hourly limit |
 
 A request body is `{"question": "...", "conversationId": "optional", "image": "optional data URI"}`.
 
@@ -118,7 +119,35 @@ Generated SQL passes through every one of these layers:
 
 Secrets are read from environment variables only. Tests cover the guard with allowed and rejected cases (including a replay of real generated queries with no false rejections), and integration tests against a real MySQL show that writes still fail and `SLEEP(30)` is killed after about 10 seconds even when the application-layer guard is bypassed.
 
+**Public demo mode** (`DEMO_MODE=true`) adds admission control in front of the agent, so a public URL cannot drain the Gemini quota:
+
+- Each client IP gets sliding 1-hour and 24-hour question limits.
+- A global daily budget resets at 00:00 UTC.
+- A concurrency cap means only a few agent runs can execute at once.
+- Questions longer than 500 characters are rejected.
+
+A rejected request gets HTTP 429 with `Retry-After` and is never counted. Query History is scoped per visitor by an anonymous HttpOnly cookie, so visitors never see each other's questions.
+
 **Not covered:** there is no `EXPLAIN`-based cost gate (expensive queries are bounded only by the timeout), no table or column allowlist and no field masking. Protection is claimed only for the categories that are tested.
+
+## Deploy a public demo
+
+`docker-compose.demo.yml` layers Caddy (automatic HTTPS) and demo mode on top of `docker-compose.yml`, and publishes no database ports. `scripts/deploy-demo.sh` takes a fresh Ubuntu VM all the way to a live URL. It runs on an Oracle Cloud Always Free ARM instance (2 OCPU, 12 GB) or on any small VPS:
+
+```bash
+git clone https://github.com/vinnyyv/queryforge && cd queryforge
+scripts/deploy-demo.sh                 # or: scripts/deploy-demo.sh queryforge.duckdns.org
+```
+
+The script does the following:
+
+- Installs Docker.
+- Opens ports 80 and 443 in iptables. Oracle's Ubuntu images block them even when the cloud firewall allows them; the cloud firewall (the VCN security list) needs ingress rules for 80 and 443 too.
+- Asks once for the Gemini API key, without echoing it.
+- Generates the database passwords into a `chmod 600` `.env`.
+- Builds and starts the containers.
+
+Use a Gemini key from a Google Cloud project without billing. Then abuse can at most use up the free quota and never costs money.
 
 ## Evaluation
 
